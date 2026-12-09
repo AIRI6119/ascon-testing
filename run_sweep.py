@@ -33,9 +33,67 @@ from test_ascon import igamc  # regularized upper incomplete gamma, as in SP 800
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STS = os.path.join(BASE, "sts-2.1.2")
-ASSESS = next((p for p in (os.path.join(STS, "assess.exe"), os.path.join(STS, "assess"))
-               if os.path.exists(p)), os.path.join(STS, "assess"))
 RESULTS = os.path.join(STS, "experiments", "AlgorithmTesting")
+
+# `assess` is a compiled C program, so it is not in the repo (see .gitignore).
+# A fresh download must build it once; ensure_assess() does that on first use.
+ASSESS_NAMES = ("assess.exe", "assess")
+MAKE_NAMES = ("mingw32-make", "make", "gmake")
+CC_NAMES = ("gcc", "cc", "clang", "x86_64-w64-mingw32-gcc")
+
+
+def assess_path() -> str:
+    """Path of the built binary: assess.exe on Windows, assess on Linux/macOS."""
+    for name in ASSESS_NAMES:
+        path = os.path.join(STS, name)
+        if os.path.exists(path):
+            return path
+    return os.path.join(STS, ASSESS_NAMES[0])
+
+
+ASSESS = assess_path()
+
+
+def _which(names: tuple[str, ...]) -> str | None:
+    """First tool from `names` that is on PATH, or None."""
+    for name in names:
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def ensure_assess(timeout: int = 600) -> str:
+    """Return the assess binary path, building it from src/ when it is missing."""
+    if os.path.exists(assess_path()):
+        return assess_path()
+    make = _which(MAKE_NAMES)
+    cc = _which(CC_NAMES)
+    if not make or not cc:
+        missing = "make" if not make else "a C compiler (gcc or clang)"
+        raise SystemExit(
+            f"{assess_path()} is missing, and this machine cannot build it: no {missing} "
+            f"was found on PATH.\n"
+            f"The NIST suite is C code, so it must be compiled once on each machine.\n"
+            f"Install MinGW-w64 + make (on Windows: 'winget install MSYS2.MSYS2' or Git for "
+            f"Windows for make), then run:\n"
+            f"  cd {STS}\n"
+            f"  mkdir obj\n"
+            f"  {os.path.basename(make) if make else 'mingw32-make'} "
+            f"CC={os.path.basename(cc) if cc else 'gcc'}")
+    os.makedirs(os.path.join(STS, "obj"), exist_ok=True)
+    print(f"assess is not built yet -- compiling it once with {make} ({cc}) ...", flush=True)
+    try:
+        build = subprocess.run([make, f"CC={cc}"], cwd=STS, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, errors="replace",
+                               timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"building assess timed out after {timeout}s")
+    if build.returncode != 0 or not os.path.exists(assess_path()):
+        tail = "\n".join((build.stdout or "").strip().splitlines()[-15:])
+        raise SystemExit(f"could not build {assess_path()} (make exit {build.returncode}):\n{tail}")
+    print(f"built {assess_path()}", flush=True)
+    return assess_path()
 
 # Tests that report more than one p-value per stream: results.txt holds
 # `streams x k` values, interleaved stream-major (all k for stream 1, then stream 2, ...).
@@ -143,6 +201,7 @@ def parse_rounds(spec: str) -> list[tuple[str, int, int]]:
 
 def run_assess(bin_path: str, streams: int, bits: int, test: int, timeout: int) -> None:
     """Run assess with only test #`test` enabled, stdin from a file of answers."""
+    binary = ensure_assess()
     local = os.path.join(STS, os.path.basename(bin_path))
     shutil.copyfile(bin_path, local)
 
@@ -159,7 +218,7 @@ def run_assess(bin_path: str, streams: int, bits: int, test: int, timeout: int) 
 
     with open(answers, "r") as fin:
         try:
-            subprocess.run([ASSESS, str(bits)], cwd=STS, stdin=fin,
+            subprocess.run([binary, str(bits)], cwd=STS, stdin=fin,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            timeout=timeout, check=False)
         except subprocess.TimeoutExpired:
@@ -212,9 +271,7 @@ def main() -> int:
     ap.add_argument("--timeout", type=int, default=1800, help="per-assess timeout, seconds")
     args = ap.parse_args()
 
-    if not os.path.exists(ASSESS):
-        raise SystemExit(f"{ASSESS} not found -- build the suite first:\n"
-                         f"  cd sts-2.1.2 && mkdir -p obj && mingw32-make CC=gcc")
+    ensure_assess()
     os.makedirs(args.bitsdir, exist_ok=True)
 
     configs = parse_rounds(" ".join(args.rounds) if args.rounds else DEFAULT_ROUNDS)

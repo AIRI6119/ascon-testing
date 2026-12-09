@@ -36,11 +36,10 @@ import sys
 import time
 
 from gen_bits import KEY as DEFAULT_KEY, make_bitfile
-from run_sweep import (ALPHA, DEFAULT_ROUNDS, RESULTS, SUBTESTS, TEST_DIRS, parse_rounds,
-                       read_pvalues, resolve_tests, run_assess, uniformity)
+from run_sweep import (ALPHA, DEFAULT_ROUNDS, RESULTS, SUBTESTS, TEST_DIRS, ensure_assess,
+                       parse_rounds, read_pvalues, resolve_tests, run_assess, uniformity)
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-ASSESS = os.path.join(BASE, "sts-2.1.2", "assess.exe")
 
 
 def fmt_pvalues(values: list[float], limit: int = 8) -> str:
@@ -126,9 +125,9 @@ def main() -> int:
     ap.add_argument("--timeout", type=int, default=1800, help="per-assess timeout in seconds")
     args = ap.parse_args()
 
-    if not os.path.exists(ASSESS):
-        raise SystemExit(f"{ASSESS} not found -- build the suite first:\n"
-                         f"  cd sts-2.1.2 && mkdir -p obj && mingw32-make CC=gcc")
+    # The NIST suite is C code and is not shipped compiled, so the first run
+    # builds sts-2.1.2/assess(.exe) if it is missing.
+    ensure_assess()
     if args.bits % 8:
         raise SystemExit("--bits must be a multiple of 8")
 
