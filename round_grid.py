@@ -189,10 +189,8 @@ def main() -> int:
             prop = passed / len(values)
             p_t = uniformity(values)
             ok = prop >= threshold and p_t >= 0.0001
-            print(f"[{done:>3}/{total}] a={a:>2} b={b:>2}  p = "
-                  f"{' '.join(f'{p:.6f}' for p in values[:5])}"
-                  f"{' ...' if len(values) > 5 else ''}  pass {passed}/{len(values)}  "
-                  f"{'PASS' if ok else 'FAIL'}  ({time.time() - t0:.0f}s)", flush=True)
+            status = "PASS" if ok else "FAIL"
+            print(f"[{done:>3}/{total}] a={a:>2} b={b:>2}  P_T={p_t:.4f} {status} ({time.time() - t0:.0f}s)", flush=True)
     print(f"done in {time.time() - t_all:.0f}s")
 
     # ---- csv: one row per round pair ---------------------------------------
