@@ -1,0 +1,21 @@
+# generated keystream bit files (many MB each, fully reproducible)
+bits/
+runs/*.bin
+*.bin
+
+# python cache
+__pycache__/
+*.pyc
+
+# NIST STS build output and sample data
+sts-2.1.2/obj/
+sts-2.1.2/*.exe
+sts-2.1.2/experiments/
+sts-2.1.2/data/
+sts-2.1.2/rand.bin
+sts-2.1.2/*.o
+
+# temporary scratch
+_tmp/
+*.log
+sts-2.1.2/_answers.txt
