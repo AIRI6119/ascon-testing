@@ -146,6 +146,11 @@ def run_assess(bin_path: str, streams: int, bits: int, test: int, timeout: int) 
     local = os.path.join(STS, os.path.basename(bin_path))
     shutil.copyfile(bin_path, local)
 
+    # assess opens experiments/AlgorithmTesting/<Test>/results.txt but never
+    # creates that folder (it only prints "THE OUTPUT DIRECTORY DOES NOT EXIST"),
+    # so a fresh clone fails until the folder is made here.
+    os.makedirs(os.path.join(RESULTS, TEST_DIRS[test]), exist_ok=True)
+
     flags = "".join("1" if i == test else "0" for i in range(1, 16))
     answers = os.path.join(STS, "_answers.txt")
     extra = "0\n" if test in PARAMETERIZED else ""
